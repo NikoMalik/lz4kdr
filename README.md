@@ -8,27 +8,26 @@ it compresses one independent block of up to 4 KiB per call,4 KiB pages are what
 
 when your data already comes in small independent blocks and you compress more often than you decompress: memory pages,swap,cache entries,values in a key-value store,network packets
 
-on 4 KiB blocks it compresses faster than lz4 at the same ratio. lz4 is built around a 64 KiB window and a 16 KiB hash table,on a single page most of that is wasted: `LZ4_compress_fast_extState()` clears the whole 16 KiB table on every call and the window can never reach past the page. lz4kdr uses a 2 KiB hash table that stays in L1,hashes two positions from one 8 byte load and adapts its search step to how well the last pages compressed
+on 4 KiB blocks it compresses and decompresses faster than lz4 at almost the same ratio. lz4 is built around a 64 KiB window and a 16 KiB hash table,on a single page most of that is wasted: `LZ4_compress_fast_extState()` clears the whole 16 KiB table on every call and the window can never reach past the page. lz4kdr uses a 2 KiB hash table that stays in L1,hashes two positions from one 8 byte load and adapts its search step to how well the last pages compressed
 
-measured on an i5-11400F,one core,turbo off,kernel flags (`-O3`,no simd),about 51 thousand 4 KiB pages of a real python heap,machine code,text and already compressed cache files,ns per page:
+measured on an i5-11400F,one core,turbo off,kernel flags (`-O3`,no simd),about 45 thousand 4 KiB pages of a real python heap,machine code,text and already compressed files,same filled pages skipped like zram does,ns per page:
 
 ```
                      compress   decompress   ratio
-lz4 1.10 (accel 1)       5460         1610    2.67
-lz4kdr                   4950         1910    2.68
+lz4 1.10 (accel 1)       7170         1660    1.85
+lz4kdr                   5300         1480    1.82
 
-per data type, compress only:
-python heap              4892  ->  4847
-machine code             8180  ->  5989
-text                    12225  ->  9210
-compressed files         1993  ->  1320
+per data type, lz4 -> lz4kdr:
+                     compress          decompress
+python heap          4980  ->  4670    1740  ->  1650
+machine code        10560  ->  6640    2000  ->  1680
+text                11430  ->  8430    2010  ->  1690
+compressed files     1520  ->   760     730  ->   540
 ```
 
 ## when not to use it
 
 files and streams: matches are only found inside one 4 KiB block,lz4 with its 64 KiB window compresses larger data noticeably better
-
-decompress heavy workloads: lz4kdr decodes about 18% slower than lz4
 
 inputs over 4096 bytes are rejected,split them yourself and store the length of every block
 
